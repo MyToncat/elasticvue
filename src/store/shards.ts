@@ -1,16 +1,26 @@
 import { defineStore } from 'pinia'
+import { useConnectionStore } from './connection'
+import { ReloadIntervalStorePartial, persistReloadIntervalProps } from './shared'
 
 type ShardsState = {
   filter: string
-}
+  health: string | null
+  rows: 'indices' | 'nodes'
+} & ReloadIntervalStorePartial
 
-export const useShardsStore = defineStore('shards', {
-  state: (): ShardsState => ({
-    filter: ''
-  }),
-  persist: {
-    pick: [
-      'filter'
-    ]
-  }
-})
+export const useShardsStore = () => {
+  const connectionStore = useConnectionStore()
+  const clusterId = connectionStore.activeClusterId || ''
+  return defineStore(`shards-${clusterId}`, {
+    state: (): ShardsState => ({
+      filter: '',
+      health: null,
+      rows: 'indices',
+      reloadInterval: 30
+    }),
+    persist: {
+      pick: ['filter', 'health', 'rows', ...persistReloadIntervalProps()],
+      key: `shards-${clusterId}`
+    }
+  })()
+}

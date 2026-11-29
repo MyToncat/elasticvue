@@ -1,18 +1,22 @@
-import { useConnectionStore } from '../store/connection.ts'
+export const parseVersionParts = (version: string): number[] =>
+  version
+    .split('.')
+    .map((part) => parseInt(part, 10))
+    .map((part) => (Number.isFinite(part) ? part : 0))
 
-const getClusterMajorVersion = (): number | null => {
-  const connectionStore = useConnectionStore()
-  const majorVersion = connectionStore?.activeCluster?.majorVersion
+export const versionAtLeast = (current: string | undefined | null, required: string): boolean => {
+  if (!current) return false
 
-  return majorVersion ? parseInt(majorVersion) : null
-}
+  const currentParts = parseVersionParts(current)
+  const requiredParts = parseVersionParts(required)
+  const length = Math.max(currentParts.length, requiredParts.length)
 
-export const clusterVersionGte = (version: number): boolean => {
-  const majorVersion = getClusterMajorVersion()
-  return majorVersion !== null && majorVersion >= version
-}
+  for (let i = 0; i < length; i++) {
+    const a = currentParts[i] ?? 0
+    const b = requiredParts[i] ?? 0
+    if (a > b) return true
+    if (a < b) return false
+  }
 
-export const clusterVersionGt = (version: number): boolean => {
-  const majorVersion = getClusterMajorVersion()
-  return majorVersion !== null && majorVersion > version
+  return true
 }

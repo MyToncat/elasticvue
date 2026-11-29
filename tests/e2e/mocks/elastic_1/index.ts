@@ -1,10 +1,28 @@
 import { Page } from '@playwright/test'
 import { mockElasticHome } from './home'
 import { mockElasticNodes } from './nodes'
-import { mockElasticIndices } from './indices'
+import { catIndices, catAliases } from '../default/indices'
+import { clusterDefaults } from '../default/cluster'
+import { buildSecurityUsers, buildSecurityRoles } from '../default/users'
+
+const VERSION = '1.7.6'
 
 export const mockElastic1 = async (page: Page, { health }: { health: string } = { health: 'green' }) => {
   await mockElasticHome(page, { health })
   await mockElasticNodes(page)
-  await mockElasticIndices(page)
+
+  const defaultMocks = {
+    ...clusterDefaults,
+    catIndices,
+    catAliases,
+    securityUsers: buildSecurityUsers(VERSION),
+    securityRoles: buildSecurityRoles(VERSION)
+  }
+
+  for (const method in defaultMocks) {
+    const url = defaultMocks[method].url
+    const json = defaultMocks[method].json
+
+    await page.route(url, async (route) => await route.fulfill({ json }))
+  }
 }

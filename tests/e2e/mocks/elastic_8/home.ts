@@ -11,7 +11,7 @@ export const mockElasticHome = async (page: Page, { health }: { health?: string 
         'cluster_name': 'es-8',
         'cluster_uuid': 'ecdKaffmR9WkFbKDW4PUWw',
         'version': {
-          'number': '8.7.1',
+          'number': '8.15.0',
           'build_flavor': 'default',
           'build_type': 'docker',
           'build_hash': 'f229ed3f893a515d590d0f39b05f68913e2d9b53',
@@ -45,7 +45,7 @@ export const mockElasticHome = async (page: Page, { health }: { health?: string 
       },
     },
     clusterStats: {
-      url: 'http://localhost:9200/_cluster/stats',
+      url: /localhost:9200\/_cluster\/stats\?/,
       json: {
         'cluster_name': 'es-8',
         'cluster_uuid': 'ecdKaffmR9WkFbKDW4PUWw',
@@ -70,9 +70,9 @@ export const mockElasticHome = async (page: Page, { health }: { health?: string 
         }
       }
     },
-    catIndicesYellow: {
-      url: 'http://localhost:9200/_cat/indices/?h=index&health=yellow',
-      json: [{ 'index': 'unhealthy-index' }]
+    catIndicesHome: {
+      url: /localhost:9200\/_cat\/indices\/\?h=index%2Chealth%2Cdocs\.count/,
+      json: [{ 'index': 'unhealthy-index', 'health': status, 'docs.count': '1', 'store.size': '100', 'pri': '1', 'rep': '1' }]
     }
   }
 

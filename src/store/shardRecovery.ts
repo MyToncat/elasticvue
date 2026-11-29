@@ -1,28 +1,37 @@
 import { defineStore } from 'pinia'
+import { useConnectionStore } from './connection'
+import {
+  PaginationStorePartial,
+  ReloadIntervalStorePartial,
+  paginationStoreDefaultProps,
+  persistPaginationProps,
+  persistReloadIntervalProps,
+  DEFAULT_RELOAD_INTERVAL
+} from './shared'
 
 type ShardRecoveryState = {
-  filter: string,
-  stickyTableHeader: boolean,
-  pagination: any,
-}
+  filter: string
+  stage: string | null
+  activeOnly: boolean
+  stickyTableHeader: boolean
+} & PaginationStorePartial &
+  ReloadIntervalStorePartial
 
-export const useShardRecoveryStore = defineStore('shardRecovery', {
-  state: (): ShardRecoveryState => ({
-    filter: '',
-    stickyTableHeader: false,
-    pagination: {
-      sortBy: 'start_time_in_millis',
-      descending: false,
-      rowsPerPage: 10
-    },
-  }),
-  persist: {
-    pick: [
-      'filter',
-      'stickyTableHeader',
-      'pagination.sortBy',
-      'pagination.descending',
-      'pagination.rowsPerPage',
-    ]
-  }
-})
+export const useShardRecoveryStore = () => {
+  const connectionStore = useConnectionStore()
+  const clusterId = connectionStore.activeClusterId || ''
+  return defineStore(`shardRecovery-${clusterId}`, {
+    state: (): ShardRecoveryState => ({
+      filter: '',
+      stage: null,
+      activeOnly: true,
+      stickyTableHeader: false,
+      pagination: paginationStoreDefaultProps(),
+      reloadInterval: DEFAULT_RELOAD_INTERVAL
+    }),
+    persist: {
+      pick: ['filter', 'stage', 'activeOnly', 'stickyTableHeader', ...persistPaginationProps(), ...persistReloadIntervalProps()],
+      key: `shardRecovery-${clusterId}`
+    }
+  })()
+}

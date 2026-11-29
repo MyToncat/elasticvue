@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { defineElasticsearchRequest } from '../../CallElasticsearch'
 
 type NewSnapshot = {
-  name: string,
+  name: string
   indices: string | string[]
 }
 
@@ -26,18 +26,19 @@ export const useNewSnapshot = (props: NewSnapshotProps, emit: any) => {
   }
   resetForm()
 
-  const { run, loading } = defineElasticsearchRequest({ emit, method: 'snapshotCreate' })
+  const { run, loading } = defineElasticsearchRequest({ emit })
   const createSnapshot = async () => {
     const success = await run({
-      params: {
-        repository: props.repository,
-        snapshot: snapshot.value.name,
-        body: {
-          indices: snapshot.value.indices
-        }
-      },
+      request: (es) =>
+        es.snapshotCreate({
+          repository: props.repository,
+          snapshot: snapshot.value.name,
+          body: {
+            indices: snapshot.value.indices
+          }
+        }),
       snackbarOptions: {
-        body: t('snapshots.new_snapshot.create_snapshot.growl', { name: snapshot.value.name }),
+        body: t('snapshots.new_snapshot.create_snapshot.growl', { name: snapshot.value.name })
       }
     })
     if (success) dialog.value = false

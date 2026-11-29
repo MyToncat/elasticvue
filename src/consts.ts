@@ -1,5 +1,8 @@
 export const VERSION_NAME = 'stable'
 export const SUPPORTED_MAJOR_VERSIONS = ['7', '8', '9']
+export const SUPPORTED_OPENSEARCH_MAJOR_VERSIONS = ['1', '2', '3']
+export const LATEST_ELASTICSEARCH_VERSION = '9.0.0'
+export const OPENSEARCH_ELASTICSEARCH_VERSION = '7.10.2'
 export const REQUEST_DEFAULT_HEADERS = {
   Accept: 'application/json',
   'Content-Type': 'application/json'
@@ -10,12 +13,16 @@ export const SUPPORTED_COUNTRY_LOCALES: Record<string, ValidLocale> = {
   en: 'en',
   cn: 'cn',
   zh: 'cn',
+  'zh-TW': 'tw',
+  tw: 'tw',
   fr: 'fr',
   it: 'it',
   ru: 'ru',
-  jp: 'jp'
+  jp: 'jp',
+  ko: 'ko',
+  kr: 'ko'
 }
-export type ValidLocale = 'en' | 'cn' | 'fr' | 'it' | 'ru' | 'jp'
+export type ValidLocale = 'en' | 'cn' | 'fr' | 'it' | 'ru' | 'jp' | 'tw' | 'ko'
 export const DEFAULT_LOCALE: ValidLocale = 'en'
 
 export const DEFAULT_DOCUMENT_FIELD_MAX_LENGTH = 200
@@ -26,8 +33,10 @@ export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'O
 
 export const DEFAULT_SEARCH_QUERY_OBJ = { query: { query_string: { query: '*' } }, size: 10, from: 0, sort: [] }
 export const DEFAULT_SEARCH_QUERY = JSON.stringify(DEFAULT_SEARCH_QUERY_OBJ)
-export const DEFAULT_SEARCH_RESULT_COLUMNS = ['_index', '_type', '_id', '_score']
-export const DEFAULT_SORTABLE_COLUMNS = ['_index', '_type', '_id', '_score']
+export const SEARCH_ROWS_PER_PAGE = [10, 20, 100, 1000]
+export const allowedRowsPerPage = (value: unknown) =>
+  SEARCH_ROWS_PER_PAGE.includes(value as number) ? (value as number) : DEFAULT_PAGINATION.rowsPerPage
+
 export const DEFAULT_PAGINATION = {
   sortBy: '',
   descending: false,
@@ -70,14 +79,15 @@ export const REST_QUERY_EXAMPLES = [
     description: 'Performs multiple indexing or delete operations in a single API call',
     method: 'POST',
     path: '_bulk',
-    body: '{ "index" : { "_index" : "test", "_id" : "1" } }\n' +
-        '{ "field1" : "value1" }\n' +
-        '{ "delete" : { "_index" : "test", "_id" : "2" } }\n' +
-        '{ "create" : { "_index" : "test", "_id" : "3" } }\n' +
-        '{ "field1" : "value3" }\n' +
-        '{ "update" : {"_id" : "1", "_index" : "test"} }\n' +
-        '{ "doc" : {"field2" : "value2"} }\n' +
-        '',
+    body:
+      '{ "index" : { "_index" : "test", "_id" : "1" } }\n' +
+      '{ "field1" : "value1" }\n' +
+      '{ "delete" : { "_index" : "test", "_id" : "2" } }\n' +
+      '{ "create" : { "_index" : "test", "_id" : "3" } }\n' +
+      '{ "field1" : "value3" }\n' +
+      '{ "update" : {"_id" : "1", "_index" : "test"} }\n' +
+      '{ "doc" : {"field2" : "value2"} }\n' +
+      '',
     doc: 'https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-bulk.html'
   },
   {

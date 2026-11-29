@@ -1,143 +1,197 @@
 <template>
-  <div class="flex justify-between q-pa-md">
-    <filter-state v-model="searchStore.filter" :results-count="filterStateProps.resultsCount"
-                  :filtered-results-count="filterStateProps.filteredResultsCount" />
+  <div>
+    <div class="row no-wrap items-center q-px-md q-pt-sm">
+      <q-tabs v-model="activeTab" dense no-caps align="left" class="col">
+        <q-tab name="hits" :label="t('search.results_table.tabs.hits')" />
+        <q-tab name="aggregations" :label="t('search.results_table.tabs.aggregations')" :disable="!hasAggregations" />
+      </q-tabs>
 
-    <div class="flex q-ml-auto">
-      <filter-input v-model="searchStore.filter" label="Filter CURRENT PAGE only" />
+      <div class="row no-wrap items-center q-gutter-x-sm">
+        <span class="text-muted font-13 tabular-nums" data-testid="search-total">
+          {{ t('search.results_table.total', { count: formattedTotal }, total.value) }}
+        </span>
+        <q-btn
+          v-if="!total.exact"
+          flat
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          :label="t('search.results_table.count_exactly')"
+          data-testid="search-count-exactly"
+          @click="emit('countExactly')"
+        />
+        <span v-if="results.took !== undefined" class="text-muted font-13 tabular-nums" data-testid="search-took">
+          {{ results.took }} ms
+        </span>
+      </div>
+    </div>
+    <q-separator />
 
-      <q-btn icon="settings" round flat class="q-ml-sm">
-        <q-badge v-if="tableColumns.length !== searchStore.visibleColumns.length" color="positive" rounded floating />
+    <q-tab-panels v-model="activeTab">
+      <q-tab-panel name="hits" class="q-pa-none">
+        <div class="row no-wrap items-center justify-end q-px-md q-py-sm q-gutter-x-sm">
+          <search-columns
+            :model-value="columns"
+            :options="options"
+            :catalog-skipped="catalogSkipped"
+            @update:model-value="searchStore.setColumns"
+            @reset="searchStore.resetColumns()"
+          />
 
-        <q-menu style="white-space: nowrap" anchor="bottom right" self="top end">
-          <q-list dense class="q-pb-sm">
-            <q-item style="padding-left: 6px">
-              <q-checkbox v-model="searchStore.stickyTableHeader" size="32px"
-                          :label="t('indices.indices_table.sticky_table_header.label')" />
-            </q-item>
+          <q-btn icon="settings" round flat dense data-testid="search-table-settings">
+            <q-menu style="white-space: nowrap" anchor="bottom right" self="top end">
+              <q-list dense>
+                <q-item style="padding-left: 6px">
+                  <q-checkbox
+                    v-model="searchStore.stickyTableHeader"
+                    size="32px"
+                    :label="t('indices.indices_table.sticky_table_header.label')"
+                  />
+                </q-item>
+                <q-item style="padding-left: 6px">
+                  <q-checkbox
+                    v-model="searchStore.sourceOnlyVisible"
+                    size="32px"
+                    :label="t('search.results_table.source_only_visible')"
+                    data-testid="search-source-only-visible"
+                  />
+                </q-item>
+              </q-list>
+            </q-menu>
+          </q-btn>
+        </div>
 
-            <q-separator />
+        <div :class="{ 'table--sticky-header': searchStore.stickyTableHeader }">
+          <resizable-container v-model="resizeStore.searchTable" :active="searchStore.stickyTableHeader">
+            <q-table
+              v-model:pagination="searchStore.pagination"
+              class="table-mono table-hide-overflow"
+              flat
+              dense
+              data-testid="search-results-table"
+              :row-key="hitKey"
+              :columns="tableColumns"
+              :rows="hits"
+              :loading="loading"
+              :virtual-scroll="searchStore.stickyTableHeader"
+              :virtual-scroll-item-size="14"
+              selection="multiple"
+              @request="(request: any) => emit('request', request)"
+            >
+              <template #header-selection>
+                <q-checkbox v-model="allItemsSelected" size="32px" @update:model-value="checkAll" />
+              </template>
 
-            <q-item class="q-mt-sm">
-              <q-item-label style="flex-grow: 1">
-                <div class="flex justify-between items-center" style="flex-grow: 1">
-                  {{ t('search.results_table.settings.columns') }}
+              <template #body="{ row }">
+                <search-result :hit="row" :columns="columns" :catalog="catalog" @reload="reload" @open="emit('open', row)">
+                  <template #checkbox>
+                    <q-checkbox v-model="selectedItems" :val="hitKey(row)" size="32px" @update:model-value="setIndeterminate" />
+                  </template>
+                </search-result>
+              </template>
 
-                  <q-btn :label="t('shared.table_settings.clear')" flat size="sm" class="q-px-xs"
-                         @click="clearColumns" />
-                  <q-btn :label="t('shared.table_settings.reset')" flat size="sm" class="q-px-xs"
-                         @click="resetColumns" />
+              <template #no-data>
+                <div v-if="!loading" class="full-width text-center text-muted q-pa-md" data-testid="search-no-results">
+                  {{ t('search.results_table.no_results') }}
                 </div>
-              </q-item-label>
-            </q-item>
+              </template>
 
-            <q-item v-for="col in slicedTableColumns" :key="col.name" style="padding-left: 8px" dense>
-              <q-checkbox v-model="searchStore.visibleColumns" :val="col.name" :label="col.label" size="32px"
-                          style="flex-grow: 1" />
-            </q-item>
-          </q-list>
-        </q-menu>
-      </q-btn>
-    </div>
-  </div>
+              <template #bottom="scope">
+                <table-bottom
+                  :model-value="searchStore.pagination.rowsPerPage"
+                  :scope="scope"
+                  :total="hits.length"
+                  :rows-per-page="rowsPerPage"
+                  @update:model-value="onRowsPerPageSelect"
+                  @rows-per-page-accepted="acceptRowsPerPage"
+                />
+              </template>
+            </q-table>
+          </resizable-container>
+        </div>
 
-  <div :class="{'table--sticky-header': searchStore.stickyTableHeader}">
-    <resizable-container v-model="resizeStore.searchTable" :active="searchStore.stickyTableHeader">
-      <q-table v-if="hits.length > 0"
-               v-model:pagination="searchStore.pagination"
-               class="table-mono table-hide-overflow"
-               flat
-               dense
-               :virtual-scroll="searchStore.stickyTableHeader"
-               :virtual-scroll-item-size="14"
-               :columns="tableColumns"
-               :rows="filteredHits"
-               :visible-columns="searchStore.visibleColumns"
-               selection="multiple"
-               @request="onRequest">
-        <template #body="{row, cols}">
-          <search-result :columns="cols" :doc="row" @reload="reload">
-            <template #checkbox>
-              <q-checkbox v-model="selectedItems" :val="genDocStr(row)" size="32px"
-                          @update:model-value="setIndeterminate" />
-            </template>
-          </search-result>
-        </template>
+        <div class="row items-center justify-between q-pa-md">
+          <search-results-bulk :selected="selectedItems" @reload="reload" />
 
-        <template #header-selection>
-          <q-checkbox v-model="allItemsSelected" size="32px" @update:model-value="checkAll" />
-        </template>
+          <q-btn-dropdown
+            color="dark-grey"
+            size="12px"
+            icon="file_download"
+            :label="t('search.results_table.download')"
+            :disable="hits.length === 0"
+            :loading="downloading"
+            data-testid="search-download"
+          >
+            <q-list dense>
+              <q-item
+                v-close-popup
+                clickable
+                data-testid="search-download-csv"
+                @click="download('search.csv', generateCsv, 'text/csv')"
+              >
+                <q-item-section>CSV</q-item-section>
+              </q-item>
+              <q-item
+                v-close-popup
+                clickable
+                data-testid="search-download-json"
+                @click="download('search.json', generateDownloadData)"
+              >
+                <q-item-section>JSON</q-item-section>
+              </q-item>
+            </q-list>
+          </q-btn-dropdown>
+        </div>
+      </q-tab-panel>
 
-        <template #bottom="scope">
-          <table-bottom v-model="searchStore.pagination.rowsPerPage"
-                        :scope="scope"
-                        :total="hits.length"
-                        :rows-per-page="rowsPerPage"
-                        @rows-per-page-accepted="acceptRowsPerPage" />
-        </template>
-      </q-table>
-      <div v-else class="q-ma-md text-center">No Documents found</div>
-    </resizable-container>
-  </div>
-
-  <div class="flex justify-between">
-    <div class="q-pa-md">
-      <search-results-bulk v-if="hits.length > 0"
-                           :selected="selectedItems"
-                           :total-items-count="hits.length"
-                           :filtered-items-count="hits.length"
-                           @reload="reload" />
-    </div>
-
-    <div class="q-pa-md ">
-      <download-button color="dark-grey"
-                       :disable="hits.length === 0"
-                       size="12px"
-                       download="search.json"
-                       :label="t('search.results_table.download_as_json')"
-                       :generate-download-data="generateDownloadData" />
-    </div>
+      <q-tab-panel name="aggregations">
+        <resizable-container v-model="resizeStore.searchTable">
+          <code-viewer :value="aggregationsJson" />
+        </resizable-container>
+      </q-tab-panel>
+    </q-tab-panels>
   </div>
 </template>
 
 <script setup lang="ts">
-  import FilterInput from '../shared/FilterInput.vue'
-  import ResizableContainer from '../shared/ResizableContainer.vue'
-  import SearchResult from './SearchResult.vue'
-  import DownloadButton from '../shared/DownloadButton.vue'
-  import { useTranslation } from '../../composables/i18n.ts'
-  import SearchResultsBulk from './SearchResultsBulk.vue'
-  import {
-    SearchResultsTableProps,
-    useSearchResultsTable
-  } from '../../composables/components/search/SearchResultsTable.ts'
-  import TableBottom from '../shared/TableBottom.vue'
-  import FilterState from '../shared/FilterState.vue'
+import { computed, defineAsyncComponent } from 'vue'
+import ResizableContainer from '../shared/ResizableContainer.vue'
+import { useDownload } from '../../composables/Download.ts'
+import TableBottom from '../shared/TableBottom.vue'
+import SearchResult from './SearchResult.vue'
+import SearchResultsBulk from './SearchResultsBulk.vue'
+import SearchColumns from './SearchColumns.vue'
+import { useTranslation } from '../../composables/i18n.ts'
+import { hitKey, SearchResultsTableProps, useSearchResultsTable } from '../../composables/components/search/SearchResultsTable.ts'
 
-  const props = defineProps<SearchResultsTableProps>()
-  const emit = defineEmits(['request', 'reload'])
+const CodeViewer = defineAsyncComponent(() => import('../shared/CodeViewer.vue'))
 
-  const t = useTranslation()
+const props = defineProps<SearchResultsTableProps & { total: { value: number; exact: boolean } }>()
+const emit = defineEmits(['request', 'reload', 'countExactly', 'open'])
+const t = useTranslation()
+const { download, loading: downloading } = useDownload()
+const formattedTotal = computed(() => `${props.total.value.toLocaleString()}${props.total.exact ? '' : '+'}`)
 
-  const {
-    filterStateProps,
-    acceptRowsPerPage,
-    tableColumns,
-    searchStore,
-    clearColumns,
-    resetColumns,
-    slicedTableColumns,
-    resizeStore,
-    hits,
-    filteredHits,
-    rowsPerPage,
-    onRequest,
-    reload,
-    selectedItems,
-    genDocStr,
-    setIndeterminate,
-    allItemsSelected,
-    checkAll,
-    generateDownloadData
-  } = useSearchResultsTable(props, emit)
+const {
+  searchStore,
+  resizeStore,
+  activeTab,
+  hits,
+  options,
+  columns,
+  tableColumns,
+  selectedItems,
+  allItemsSelected,
+  setIndeterminate,
+  checkAll,
+  reload,
+  rowsPerPage,
+  onRowsPerPageSelect,
+  acceptRowsPerPage,
+  hasAggregations,
+  aggregationsJson,
+  generateDownloadData,
+  generateCsv
+} = useSearchResultsTable(props, emit)
 </script>

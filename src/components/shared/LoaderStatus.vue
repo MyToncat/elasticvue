@@ -3,7 +3,7 @@
     <template v-if="requestState.apiError">
       <div class="pa-4">
         <q-banner class="bg-dark-grey">
-          Error: {{ requestState.apiErrorMessage }}
+          {{ t('shared.loader.error', { message: requestState.apiErrorMessage }) }}
 
           <template #action>
             <q-btn color="dark" @click="copy">
@@ -34,13 +34,13 @@
 </template>
 
 <script setup lang="ts">
-  import { writeToClipboard } from '../../helpers/clipboard'
-  import { useTranslation } from '../../composables/i18n'
-  import { RequestState } from '../../composables/CallElasticsearch.ts'
+import { writeToClipboard } from '../../helpers/clipboard'
+import { useTranslation } from '../../composables/i18n'
+import { RequestState } from '../../composables/CallElasticsearch.ts'
 
-  const props = defineProps<{ requestState: RequestState }>()
-  const t = useTranslation()
-  const copy = () => {
-    writeToClipboard(props.requestState.apiErrorMessage)
-  }
+const props = defineProps<{ requestState: RequestState }>()
+const t = useTranslation()
+const copy = () => {
+  writeToClipboard(props.requestState.apiErrorMessage)
+}
 </script>

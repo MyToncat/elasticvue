@@ -1,8 +1,6 @@
 name: release
 
 on:
-  workflow_dispatch:
-
   push:
     tags:
       - 'v*'
@@ -27,31 +25,28 @@ jobs:
     steps:
       ### system setup
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       ### WINDOWS
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22.5.1'
+          node-version: '24.22.3'
         if: matrix.platform == 'windows-latest'
 
-      - run: corepack enable
-        if: matrix.platform == 'windows-latest'
-
-      - run: yarn
+      - run: npm install
         if: matrix.platform == 'windows-latest'
 
       - run: rustup toolchain install stable
         if: matrix.platform == 'windows-latest'
 
       - name: windows > build
-        run: yarn tauri:build
+        run: npm run tauri:build
         if: matrix.platform == 'windows-latest'
 
       - name: windows > upload artifacts
         if: matrix.platform == 'windows-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows_artifacts
           if-no-files-found: error
@@ -67,26 +62,24 @@ jobs:
 
       - name: linux > upload artifacts
         if: matrix.platform == 'ubuntu-24.04'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux_artifacts
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/deb/elasticvue_*_amd64.deb
+            src-tauri/target/release/bundle/rpm/elasticvue-*.x86_64.rpm
             src-tauri/target/release/bundle/appimage/elasticvue_*_amd64.*
             src-tauri/target/release/elasticvue
-      
+
       ### MAC
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22.5.1'
+          node-version: '24.22.3'
         if: matrix.platform == 'macos-latest'
 
-      - run: corepack enable
-        if: matrix.platform == 'macos-latest'
-
-      - run: yarn
+      - run: npm install
         if: matrix.platform == 'macos-latest'
 
       - run: rustup toolchain install stable
@@ -101,7 +94,7 @@ jobs:
       #### build mac arm
 
       - name: mac aaarch64 > build
-        run: yarn tauri:build --target aarch64-apple-darwin
+        run: npm run tauri:build -- --target aarch64-apple-darwin
         if: matrix.platform == 'macos-latest'
 
       - name: mac aaarch64 > rename artifacts
@@ -112,7 +105,7 @@ jobs:
 
       - name: mac aaarch64 > upload artifacts
         if: matrix.platform == 'macos-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mac_aaarch64_artifacts
           if-no-files-found: error
@@ -123,7 +116,7 @@ jobs:
       #### build mac x86_64
 
       - name: mac x86_64 > build
-        run: yarn tauri:build --target x86_64-apple-darwin
+        run: npm run tauri:build -- --target x86_64-apple-darwin
         if: matrix.platform == 'macos-latest'
 
       - name: mac x86_64 > rename artifacts
@@ -134,7 +127,7 @@ jobs:
 
       - name: mac x86_64 > upload artifacts
         if: matrix.platform == 'macos-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mac_x86_64_artifacts
           if-no-files-found: error
@@ -147,13 +140,13 @@ jobs:
     name: Build browser extensions
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: build extensions
         run: make build_browser_extensions
 
       - name: upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser_extension_artifacts
           if-no-files-found: error
@@ -164,34 +157,46 @@ jobs:
   build_docker:
     name: Build docker images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Docker hub login
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - uses: martinbeentjes/npm-get-version-action@v1.3.1
         id: package-version
 
-      - name: Build and push
-        uses: docker/build-push-action@v5
+      - name: Build and push to Docker Hub
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64,linux/arm/v7
           file: docker/Dockerfile_multiarch
           push: true
-          tags: cars10/elasticvue:latest,cars10/elasticvue:${{ steps.package-version.outputs.current-version }}
-          #tags: cars10/elasticvue:${{ steps.package-version.outputs.current-version }}
-
+          tags: |
+            cars10/elasticvue:latest
+            cars10/elasticvue:${{ steps.package-version.outputs.current-version }}
+            ghcr.io/cars10/elasticvue:latest
+            ghcr.io/cars10/elasticvue:${{ steps.package-version.outputs.current-version }}
 
   publish:
     name: Publish release
@@ -201,11 +206,11 @@ jobs:
       - build_browser_extensions
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: martinbeentjes/npm-get-version-action@v1.3.1
         id: package-version
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: github-artifacts
 
@@ -234,6 +239,7 @@ jobs:
           artifacts: |
             github-artifacts/linux_artifacts/bundle/appimage/elasticvue_*_amd64.*
             github-artifacts/linux_artifacts/bundle/deb/elasticvue_*_amd64.deb
+            github-artifacts/linux_artifacts/bundle/rpm/elasticvue-*.x86_64.rpm
             github-artifacts/linux_artifacts/elasticvue
             github-artifacts/mac_aaarch64_artifacts/dmg/elasticvue_*_aarch64.dmg
             github-artifacts/mac_aaarch64_artifacts/macos/elasticvue_aarch64*
@@ -248,9 +254,9 @@ jobs:
             ## Using elasticvue
             ### Desktop app
             * [Windows .msi](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_x64_en-US.msi)
-            * [Mac x68 .dmg](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_x64.dmg) / [Mac aarch64 .dmg](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_aarch64.dmg)
-            * [Linux .AppImage](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_amd64.AppImage) / [Linux .deb](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_amd64.deb)
-            
+            * [Mac x64 .dmg](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_x64.dmg) / [Mac aarch64 .dmg](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_aarch64.dmg)
+            * [Linux .AppImage](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_amd64.AppImage) / [Linux .deb](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue_${{ steps.package-version.outputs.current-version }}_amd64.deb) / [Linux .rpm](https://github.com/cars10/elasticvue/releases/download/${{ github.ref_name }}/elasticvue-${{ steps.package-version.outputs.current-version }}-1.x86_64.rpm)
+
             ### Browser extension
             * [Google Chrome](https://chrome.google.com/webstore/detail/elasticvue/hkedbapjpblbodpgbajblpnlpenaebaa)
             * [Mozilla Firefox](https://addons.mozilla.org/en-US/firefox/addon/elasticvue/)
@@ -265,3 +271,135 @@ jobs:
             -H "Content-Type: application/json" \
             -H "Authorization: ${{ secrets.AUTODOK_API_KEY }}" \
             -d '{"container": "elasticvue", "image": "cars10/elasticvue:latest"}'
+
+
+  publish_browser_extensions:
+    name: Publish browser extensions
+    needs:
+      - build_browser_extensions
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: martinbeentjes/npm-get-version-action@v1.3.1
+        id: package-version
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: browser_extension_artifacts
+          path: artifacts
+
+      - name: Create Firefox source zip
+        run: |
+          git archive ${{ github.ref_name }} -o artifacts/elasticvue-${{ steps.package-version.outputs.current-version }}-firefox-source.zip
+
+      - name: Publish to browser stores
+        uses: PlasmoHQ/bpp@v3
+        continue-on-error: true
+        with:
+          keys: ${{ secrets.BPP_KEYS }}
+          chrome-file: artifacts/elasticvue-${{ steps.package-version.outputs.current-version }}-chrome.zip
+          firefox-file: artifacts/elasticvue-${{ steps.package-version.outputs.current-version }}-firefox.zip
+          source-file: artifacts/elasticvue-${{ steps.package-version.outputs.current-version }}-firefox-source.zip
+          edge-file: artifacts/elasticvue-${{ steps.package-version.outputs.current-version }}-edge.zip
+          edge-notes: ${{ secrets.BPP_EDGE_NOTES }}
+          version-file: package.json
+
+  update-aur:
+    needs: publish
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm git devtools pacman-contrib openssh binutils sudo
+
+      - name: Setup Builder User
+        run: |
+          useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+
+      - name: Setup SSH Key
+        env:
+          AUR_PRIVATE_KEY: ${{ secrets.AUR_PRIVATE_KEY }}
+        run: |
+          mkdir -p /home/builder/.ssh
+          echo "$AUR_PRIVATE_KEY" > /home/builder/.ssh/id_ed25519
+          chmod 600 /home/builder/.ssh/id_ed25519
+          ssh-keyscan aur.archlinux.org >> /home/builder/.ssh/known_hosts
+          chown -R builder:builder /home/builder/.ssh
+
+      - name: Update AUR package
+        shell: bash
+        run: |
+          NEW_VER=$(echo "${{ github.ref_name }}" | sed 's/^v//')
+
+          su builder <<EOF
+          set -e
+          cd /home/builder
+
+          git config --global user.name "Github Actions"
+          git config --global user.email "actions@github.com"
+
+          git clone ssh://aur@aur.archlinux.org/elasticvue-bin.git
+          cd elasticvue-bin
+
+          sed -i "s/^pkgver=.*/pkgver=$NEW_VER/" PKGBUILD
+          sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+
+          # Try updating checksums, retry once after 60s if GitHub assets aren't ready
+          echo "Attempting to update checksums..."
+          if ! updpkgsums; then
+            echo "⚠️ Assets not found. Waiting 60 seconds for GitHub CDN..."
+            sleep 60
+            updpkgsums || (echo "❌ Assets still unavailable. Aborting." && exit 1)
+          fi
+
+          makepkg --printsrcinfo > .SRCINFO
+          git add PKGBUILD .SRCINFO
+          git commit -m "Update to v${NEW_VER}"
+          git push
+          EOF
+
+  update-flathub:
+    name: Open flathub pull request
+    needs: publish
+    if: vars.FLATHUB_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+    env:
+      APP_ID: com.elasticvue.Elasticvue
+      TAG: ${{ github.ref_name }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Generate flatpak sources
+        shell: bash
+        run: scripts/flatpak_sources.sh flatpak/build
+
+      - name: Open pull request
+        shell: bash
+        env:
+          FLATHUB_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          git clone "https://x-access-token:${FLATHUB_TOKEN}@github.com/flathub/${APP_ID}.git" flathub
+          cd flathub
+
+          git config user.name "Github Actions"
+          git config user.email "actions@github.com"
+          git checkout -b "update-${TAG}"
+
+          cp ../flatpak/build/* .
+          git add .
+          git commit -m "Update to ${TAG}"
+          git push origin "update-${TAG}"
+
+          curl --fail-with-body -X POST "https://api.github.com/repos/flathub/${APP_ID}/pulls" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${FLATHUB_TOKEN}" \
+            -d "{\"title\": \"Update to ${TAG}\", \"head\": \"update-${TAG}\", \"base\": \"master\", \"body\": \"https://github.com/cars10/elasticvue/releases/tag/${TAG}\"}"

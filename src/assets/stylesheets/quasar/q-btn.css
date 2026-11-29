@@ -1,7 +1,11 @@
 .q-btn {
-    font-weight: initial !important;
+  font-weight: initial !important;
 }
 
-.q-btn-group .q-btn:first-child {
-    border-right: 2px solid var(--theme-menu-separator-background);
+.q-btn-group .q-btn:not(:last-child) {
+  border-right: 2px solid var(--theme-menu-separator-background);
+}
+
+.theme--dark .q-btn.bg-positive {
+  background: #2e7d32 !important;
 }

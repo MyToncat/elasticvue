@@ -1,38 +1,50 @@
 import { defineStore } from 'pinia'
 import { DEFAULT_HIDE_INDICES_REGEX } from '../consts'
+import { useConnectionStore } from './connection'
+import {
+  PaginationStorePartial,
+  ReloadIntervalStorePartial,
+  paginationStoreDefaultProps,
+  persistPaginationProps,
+  persistReloadIntervalProps
+} from './shared'
 
 type IndicesState = {
-  filter: string,
-  showHiddenIndices: boolean,
-  stickyTableHeader: boolean,
-  hideIndicesRegex: string,
-  pagination: any,
+  filter: string
+  health: string | null
+  showHiddenIndices: boolean
+  stickyTableHeader: boolean
+  hideIndicesRegex: string
   rowsPerPageAccepted: boolean
-}
+} & PaginationStorePartial &
+  ReloadIntervalStorePartial
 
-export const useIndicesStore = defineStore('indices', {
-  state: (): IndicesState => ({
-    filter: '',
-    showHiddenIndices: false,
-    stickyTableHeader: false,
-    hideIndicesRegex: DEFAULT_HIDE_INDICES_REGEX,
-    pagination: {
-      sortBy: 'index',
-      descending: false,
-      rowsPerPage: 10
-    },
-    rowsPerPageAccepted: false
-  }),
-  persist: {
-    pick: [
-      'filter',
-      'showHiddenIndices',
-      'stickyTableHeader',
-      'hideIndicesRegex',
-      'pagination.sortBy',
-      'pagination.descending',
-      'pagination.rowsPerPage',
-      'rowsPerPageAccepted'
-    ]
-  }
-})
+export const useIndicesStore = () => {
+  const connectionStore = useConnectionStore()
+  const clusterId = connectionStore.activeClusterId || ''
+  return defineStore(`indices-${clusterId}`, {
+    state: (): IndicesState => ({
+      filter: '',
+      health: null,
+      showHiddenIndices: false,
+      stickyTableHeader: false,
+      hideIndicesRegex: DEFAULT_HIDE_INDICES_REGEX,
+      pagination: paginationStoreDefaultProps('index'),
+      rowsPerPageAccepted: false,
+      reloadInterval: 30
+    }),
+    persist: {
+      pick: [
+        'filter',
+        'health',
+        'showHiddenIndices',
+        'stickyTableHeader',
+        'hideIndicesRegex',
+        ...persistPaginationProps(),
+        ...persistReloadIntervalProps(),
+        'rowsPerPageAccepted'
+      ],
+      key: `indices-${clusterId}`
+    }
+  })()
+}

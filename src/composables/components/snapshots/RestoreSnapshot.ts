@@ -19,18 +19,18 @@ export const useRestoreSnapshot = (props: RestoreSnapshotProps, emit: any) => {
     renamePattern: '',
     renameReplacement: ''
   })
-  const formValid = computed(() => (restoreOptions.value.indices.length > 0))
+  const formValid = computed(() => restoreOptions.value.indices.length > 0)
 
   const { callElasticsearch } = useElasticsearchAdapter()
   const data: Ref<any> = ref(null)
 
   const load = () => {
-    return callElasticsearch('getSnapshot', { repository: props.repository, snapshot: props.snapshot })
-        .then(body => (data.value = body))
-        .catch(() => (data.value = null))
+    return callElasticsearch((es) => es.getSnapshot({ repository: props.repository, snapshot: props.snapshot }))
+      .then((body) => (data.value = body))
+      .catch(() => (data.value = null))
   }
 
-  watch(dialog, newValue => {
+  watch(dialog, (newValue) => {
     if (newValue) load().then(() => (indexNames.value = data.value.snapshots[0].indices.sort()))
   })
 
@@ -45,22 +45,23 @@ export const useRestoreSnapshot = (props: RestoreSnapshotProps, emit: any) => {
   }
   resetForm()
 
-  const { run, loading } = defineElasticsearchRequest({ emit, method: 'snapshotRestore' })
+  const { run, loading } = defineElasticsearchRequest({ emit })
   const restoreSnapshot = async () => {
     const success = await run({
-      params: {
-        repository: props.repository,
-        snapshot: props.snapshot,
-        body: {
-          indices: restoreOptions.value.indices,
-          ignore_unavailable: restoreOptions.value.ignoreUnavailable,
-          include_global_state: restoreOptions.value.includeGlobalState,
-          rename_pattern: restoreOptions.value.renamePattern,
-          rename_replacement: restoreOptions.value.renameReplacement
-        }
-      },
+      request: (es) =>
+        es.snapshotRestore({
+          repository: props.repository,
+          snapshot: props.snapshot,
+          body: {
+            indices: restoreOptions.value.indices,
+            ignore_unavailable: restoreOptions.value.ignoreUnavailable,
+            include_global_state: restoreOptions.value.includeGlobalState,
+            rename_pattern: restoreOptions.value.renamePattern,
+            rename_replacement: restoreOptions.value.renameReplacement
+          }
+        }),
       snackbarOptions: {
-        body: t('snapshots.restore_snapshot.restore_snapshot.growl', { snapshot: props.snapshot }),
+        body: t('snapshots.restore_snapshot.restore_snapshot.growl', { snapshot: props.snapshot })
       }
     })
     if (success) dialog.value = false

@@ -12,7 +12,7 @@ export default defineConfigWithVueTs(
   {
     rules: {
       'semi': ['error', 'never'],
-      'vue/script-indent': ['error', 2, { 'baseIndent': 1 }],
+      'no-nested-ternary': 'error',
       'vue/max-attributes-per-line': 'off',
       'vue/first-attribute-linebreak': 'off',
       'vue/html-closing-bracket-newline': 'off',
@@ -33,15 +33,15 @@ export default defineConfigWithVueTs(
       '@intlify/vue-i18n/no-duplicate-keys-in-locale': ['error'],
       '@intlify/vue-i18n/no-dynamic-keys': 'error',
       '@intlify/vue-i18n/no-missing-keys-in-other-locales': 'error',
-      '@intlify/vue-i18n/no-unknown-locale': ['error', { locales: ['en', 'fr', 'cn', 'ru', 'jp'] }],
+      '@intlify/vue-i18n/no-unknown-locale': ['error', { locales: ['en', 'fr', 'cn', 'ru', 'jp', 'it', 'tw', 'ko'] }],
       '@intlify/vue-i18n/no-unused-keys': ['error', {
         'src': './src',
         'extensions': ['.js', '.vue', '.ts'],
         'enableFix': true
       }],
-      quotes: ['error', 'single'],
+      quotes: ['error', 'single', { avoidEscape: true }],
     },
-    files: ['src/**/*.{js,vue,ts,json}', 'tests/**/*.ts}'],
+    files: ['src/**/*.{js,vue,ts,json}', 'tests/**/*.ts'],
     settings: {
       'vue-i18n': {
         localeDir: {

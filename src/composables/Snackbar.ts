@@ -9,12 +9,12 @@ const TIMEOUTS = {
 
 interface SnackbarSuccessOptions {
   title?: string
-  body?: string,
+  body?: string
 }
 
 export interface SnackbarOptions extends SnackbarSuccessOptions {
-  timeout?: number,
-  color?: string,
+  timeout?: number
+  color?: string
   copyableText?: string
 }
 
@@ -52,6 +52,8 @@ export const useSnackbar = () => {
         snackbarOptions.title = '400 Bad Request'
       } else if (status === '401') {
         snackbarOptions.title = '401 Not authorized'
+      } else if (status === '403') {
+        snackbarOptions.title = '403 Forbidden'
       } else if (status === '404') {
         snackbarOptions.title = '404 Not found'
       } else if (status === '405') {
@@ -112,6 +114,5 @@ const responseErrorMessage = (json: string) => {
     if (json && json.length > 0) {
       return JSON.parse(json)
     }
-  } catch (_e) {
-  }
+  } catch (_e) {}
 }

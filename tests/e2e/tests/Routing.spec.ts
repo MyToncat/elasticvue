@@ -1,152 +1,113 @@
-import { test, expect } from '@playwright/test'
-import { setupClusterConnection } from '../helpers'
-import { withElastic } from '../mocks'
+import { test, expect, Page } from '../fixtures'
+import { APP, setupClusterConnection } from '../helpers'
+import { mockElastic8 as mockElastic } from '../mocks/elastic_8'
 
 test.describe.configure({ mode: 'parallel' })
 
-withElastic(({ mockElastic, elastic }) => {
-  test.describe(`elasticsearch ${elastic.version}`, () => {
-    test.describe('Routing', () => {
-      test.describe('empty state', () => {
-        test('redirects to /welcome', async ({ page }) => {
-          await page.goto('http://localhost:5175/')
-          expect(page.url()).toContain('/welcome')
+const seedConnection = (page: Page, activeClusterId: string | null, clusters = ['first', 'second']) =>
+  page.addInitScript(
+    ({ activeClusterId, clusters }) => {
+      window.localStorage.clear()
+      window.localStorage.setItem(
+        'connection',
+        JSON.stringify({
+          activeClusterId,
+          clusters: clusters.map((id) => ({
+            id,
+            name: `${id} cluster`,
+            uri: 'http://localhost:9200/',
+            status: 'green',
+            clusterName: '',
+            version: '',
+            majorVersion: '',
+            distribution: 'elasticsearch',
+            flavor: 'default',
+            auth: { authType: 'none', authData: {} }
+          }))
         })
+      )
+    },
+    { activeClusterId, clusters }
+  )
 
-        test('wrong url redirects to /welcome', async ({ page }) => {
-          await page.goto('http://localhost:5175/foo')
-          expect(page.url()).toContain('/welcome')
-        })
+test.describe('Routing', () => {
+  test.describe('empty state', () => {
+    const expectWelcomePage = async (page: Page) => {
+      await expect(page).toHaveURL(/\/welcome$/)
+      await expect(page.getByRole('heading', { name: 'elasticvue' })).toBeVisible()
+      await expect(page.locator('#add_cluster')).toBeVisible()
+    }
 
-        test('wrong cluster id redirects to /welcome', async ({ page }) => {
-          await page.goto('http://localhost:5175/cluster/42')
-          expect(page.url()).toContain('/welcome')
-        })
-
-        test('can open /welcome', async ({ page }) => {
-          await page.goto('http://localhost:5175/welcome')
-          expect(page.url()).toContain('/welcome')
-        })
+    for (const path of ['/', '/foo', '/cluster/42', '/welcome']) {
+      test(`${path} shows the welcome page`, async ({ page }) => {
+        await page.goto(`${APP}${path}`)
+        await expectWelcomePage(page)
       })
+    }
 
-      test.describe('existing connections', () => {
-        test('does not redirect to /welcome', async ({ page }) => {
-          await setupClusterConnection(page)
-          expect(page.url()).not.toContain('/welcome')
-        })
+    test('root redirects to welcome if no cluster exists', async ({ page }) => {
+      await seedConnection(page, null, [])
+      await page.goto(APP)
+      await expectWelcomePage(page)
+    })
+  })
 
-        test('cannot open /welcome', async ({ page }) => {
-          await setupClusterConnection(page)
-          await page.goto('http://localhost:5175/welcome')
-          expect(page.url()).not.toContain('/welcome')
-        })
+  test.describe('existing connections', () => {
+    test.beforeEach(async ({ page }) => {
+      await mockElastic(page)
+    })
 
-        test('welcome redirects to current cluster if cluster is correct', async ({ page }) => {
-          await setupClusterConnection(page)
-          await page.goto('http://localhost:5175/welcome')
-          expect(page.url()).toContain('/cluster/0')
-        })
+    test('root redirects to the active cluster', async ({ page }) => {
+      await seedConnection(page, 'second')
+      await page.goto(APP)
+      await expect(page).toHaveURL(/\/cluster\/second$/)
+    })
 
-        test('root redirects to current cluster if cluster is correct', async ({ page }) => {
-          await page.addInitScript(() => {
-            window.localStorage.clear()
+    test('root redirects to the first cluster if the active cluster is missing', async ({ page }) => {
+      await seedConnection(page, 'missing')
+      await page.goto(APP)
+      await expect(page).toHaveURL(/\/cluster\/first$/)
+    })
 
-            const connection = {
-              'clusters': [
-                {
-                  'name': 'default cluster',
-                  'username': '',
-                  'password': '',
-                  'uri': 'http://localhost:9200',
-                  'status': 'green'
-                },
-                {
-                  'name': 'dev cluster',
-                  'username': '',
-                  'password': '',
-                  'uri': 'http://localhost:9200',
-                  'status': 'green'
-                }
-              ],
-              'activeClusterIndex': 1
-            }
-            window.localStorage.setItem('connection', JSON.stringify(connection))
-          })
+    test('welcome redirects to the current cluster', async ({ page }) => {
+      await setupClusterConnection(page)
+      await page.goto(`${APP}/welcome`)
+      await expect(page).toHaveURL(/\/cluster\/default-cluster$/)
+    })
 
-          await mockElastic(page)
-          await page.goto('http://localhost:5175')
-          expect(page.url()).toContain('/cluster/1')
-        })
+    test('opens pages of other clusters and redirects old index urls', async ({ page }) => {
+      await setupClusterConnection(page)
 
-        test('root redirects to first cluster if cluster is wrong', async ({ page }) => {
-          await page.addInitScript(() => {
-            window.localStorage.clear()
+      await page.goto(`${APP}/cluster/dev-cluster/indices`)
+      await expect(page).toHaveURL(/\/cluster\/dev-cluster\/indices$/)
 
-            const connection = {
-              'clusters': [
-                {
-                  'name': 'default cluster',
-                  'username': '',
-                  'password': '',
-                  'uri': 'http://localhost:9200',
-                  'status': 'green'
-                },
-                {
-                  'name': 'dev cluster',
-                  'username': '',
-                  'password': '',
-                  'uri': 'http://localhost:9200',
-                  'status': 'green'
-                }
-              ],
-              'activeClusterIndex': 1337
-            }
-            window.localStorage.setItem('connection', JSON.stringify(connection))
-          })
+      await page.goto(`${APP}/cluster/0`)
+      await expect(page).toHaveURL(/\/cluster\/default-cluster$/)
 
-          await mockElastic(page)
-          await page.goto('http://localhost:5175')
-          expect(page.url()).toContain('/cluster/0')
-        })
+      await page.goto(`${APP}/cluster/1/indices`)
+      await expect(page).toHaveURL(/\/cluster\/dev-cluster\/indices$/)
+    })
 
-        test('root redirects to welcome if no cluster exists', async ({ page }) => {
-          await page.addInitScript(() => {
-            window.localStorage.clear()
+    test('redirect_to_cluster selects the cluster by name, ignoring case', async ({ page }) => {
+      await setupClusterConnection(page)
 
-            const connection = {
-              'clusters': [],
-              'activeClusterIndex': 0
-            }
-            window.localStorage.setItem('connection', JSON.stringify(connection))
-          })
+      await page.goto(`${APP}/redirect_to_cluster?name=unknown-cluster`)
+      await expect(page).toHaveURL(/\/cluster\/default-cluster$/)
 
-          await mockElastic(page)
-          await page.goto('http://localhost:5175')
-          expect(page.url()).toContain('/welcome')
-        })
+      await page.goto(`${APP}/redirect_to_cluster?name=dev%20cluster`)
+      await expect(page).toHaveURL(/\/cluster\/dev-cluster$/)
 
-        test('can access existing clusters', async ({ page }) => {
-          await setupClusterConnection(page)
+      await page.goto(`${APP}/redirect_to_cluster?name=DEFAULT%20CLUSTER`)
+      await expect(page).toHaveURL(/\/cluster\/default-cluster$/)
+    })
 
-          await page.goto('http://localhost:5175/cluster/0')
-          expect(page.url()).toContain('/cluster/0')
+    test('redirects unknown cluster ids to the active cluster', async ({ page }) => {
+      await setupClusterConnection(page)
 
-          await page.goto('http://localhost:5175/cluster/1')
-          expect(page.url()).toContain('/cluster/1')
-        })
-
-        test('redirects for non-existing clusters', async ({ page }) => {
-          await setupClusterConnection(page)
-
-          const invalids = [42, '42', true, 'true', 'hello', null, '']
-
-          for (const value of invalids) {
-            await page.goto(`http://localhost:5175/cluster/${value}`)
-            await page.waitForURL('**/cluster/0')
-            expect(page.url()).toContain('/cluster/0')
-          }
-        })
-      })
+      for (const value of ['42', 'true', 'hello', 'null']) {
+        await page.goto(`${APP}/cluster/${value}`)
+        await expect(page).toHaveURL(/\/cluster\/default-cluster$/)
+      }
     })
   })
 })

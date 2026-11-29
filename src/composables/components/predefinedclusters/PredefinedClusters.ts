@@ -1,7 +1,5 @@
-import {
-  BuildFlavor, ConnectionState,
-  ElasticsearchCluster,
-} from '../../../store/connection.ts'
+import { BuildFlavor, ConnectionState, ElasticsearchCluster, SecretStorage } from '../../../store/connection.ts'
+import { v4 as uuidv4 } from 'uuid'
 import { buildAuth } from '../../../helpers/predefinedClusters/buildAuth.ts'
 
 export type PredefinedCluster = {
@@ -14,14 +12,14 @@ export type PredefinedCluster = {
   S3secretAccessKey?: string
   S3sessionToken?: string
   S3region?: string
+  secretStorage?: SecretStorage
 }
 
 export const importPredefinedClusters = async () => {
   const clusters = await loadPredefinedClusters()
   if (!clusters || clusters.length === 0) return
 
-  const remainingClusters = loadRemainingClusters()
-  importNewClusters(clusters, remainingClusters)
+  importNewClusters(clusters, loadRemainingClusters())
 }
 
 export const loadPredefinedClusters = async () => {
@@ -34,39 +32,62 @@ export const loadPredefinedClusters = async () => {
 
     const predefinedClusters: PredefinedCluster[] = await response.json()
 
-    return predefinedClusters.filter((cluster) => (cluster.uri && cluster.uri.length > 0))
+    return predefinedClusters.filter((cluster) => cluster.uri && cluster.uri.length > 0)
   } catch (_e) {
     return
   }
 }
 
 export const importNewClusters = (clusters: PredefinedCluster[], remainingClusters: ElasticsearchCluster[]) => {
-  const newClusters: ElasticsearchCluster[] = clusters.map((cluster) => {
-    return {
-      name: cluster.name || 'docker cluster',
-      uri: cluster.uri,
-      clusterName: '',
-      version: '',
-      majorVersion: '',
-      distribution: '',
-      uuid: '',
-      status: '',
-      loading: false,
-      predefined: true,
-      flavor: BuildFlavor.default,
-      auth: buildAuth(cluster)
-    }
-  })
+  const previousState = loadConnectionState()
+  const unmatched = previousState?.clusters.filter((cluster) => cluster.predefined) ?? []
+  const takePrevious = (cluster: PredefinedCluster) => {
+    let index = unmatched.findIndex((previous) => previous.uri === cluster.uri && previous.name === cluster.name)
+    if (index < 0) index = unmatched.findIndex((previous) => previous.uri === cluster.uri)
+    if (index < 0) return undefined
+    return unmatched.splice(index, 1)[0]
+  }
 
-  const allClusters: ElasticsearchCluster[] = [...newClusters, ...remainingClusters]
-  const state: ConnectionState = { clusters: allClusters, activeClusterIndex: 0 }
-  localStorage.setItem('connection', JSON.stringify(state))
+  const newClusters = clusters.map((cluster) => buildPredefinedCluster(cluster, takePrevious(cluster)))
+
+  localStorage.setItem(
+    'connection',
+    JSON.stringify({
+      clusters: [...newClusters, ...remainingClusters],
+      activeClusterId: previousState?.activeClusterId ?? null
+    } satisfies ConnectionState)
+  )
 }
 
 export const loadRemainingClusters = () => {
-  const rawClusters = localStorage.getItem('connection')
-  if (!rawClusters || rawClusters.length === 0) return []
+  const connection = loadConnectionState()
+  if (!connection) return []
 
-  const connection = JSON.parse(rawClusters) as ConnectionState
   return connection.clusters.filter((cluster) => !cluster.predefined)
+}
+
+const buildPredefinedCluster = (cluster: PredefinedCluster, previous?: ElasticsearchCluster): ElasticsearchCluster => ({
+  id: previous?.id || uuidv4(),
+  name: cluster.name || previous?.name || 'docker cluster',
+  uri: cluster.uri,
+  clusterName: previous?.clusterName || '',
+  version: previous?.version || '',
+  majorVersion: previous?.majorVersion || '',
+  distribution: previous?.distribution || '',
+  status: previous?.status || '',
+  loading: false,
+  predefined: true,
+  flavor: previous?.flavor || BuildFlavor.default,
+  auth: buildAuth(cluster)
+})
+
+const loadConnectionState = (): ConnectionState | null => {
+  const raw = localStorage.getItem('connection')
+  if (!raw) return null
+
+  try {
+    return JSON.parse(raw) as ConnectionState
+  } catch (_e) {
+    return null
+  }
 }

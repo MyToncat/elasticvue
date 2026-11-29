@@ -1,10 +1,7 @@
 @import 'theme/variables';
-
 @import '../fonts/hack/hack.css';
-
 @import 'theme/components/body';
 @import 'theme/components/colors';
-
 @import 'theme/components/anchor';
 @import 'theme/components/border';
 @import 'theme/components/button';
@@ -19,7 +16,7 @@
 @import 'theme/components/snackbar';
 @import 'theme/components/table';
 @import 'theme/components/text';
-
+@import 'theme/components/layout';
 @import 'quasar/q-banner';
 @import 'quasar/q-btn';
 @import 'quasar/q-card';
@@ -30,9 +27,10 @@
 @import 'quasar/q-separator';
 @import 'quasar/q-table';
 @import 'quasar/q-tab';
+@import 'quasar/q-stepper';
 @import 'quasar/q-tooltip';
-
-// components
+@import 'quasar/q-drawer';
+@import 'quasar/q-layout';
 
 .q-item__section--side {
   @extend .text-muted;
